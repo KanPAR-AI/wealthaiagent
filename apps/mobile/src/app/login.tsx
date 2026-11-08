@@ -139,6 +139,24 @@ export default function LoginScreen() {
                 disabled={busy}
                 onPress={() => {
                   setError(null);
+                  setOtpMode(true);
+                  setOtpSent(false);
+                  setOtpCode('');
+                  setEmailMode(true);
+                }}
+                style={({ pressed }) => [
+                  styles.providerButton,
+                  styles.outlineButton,
+                  { borderColor: colors.backgroundSelected, opacity: pressed ? 0.7 : 1 },
+                ]}>
+                <ThemedText type="smallBold">Continue with Phone</ThemedText>
+              </Pressable>
+
+              <Pressable
+                disabled={busy}
+                onPress={() => {
+                  setError(null);
+                  setOtpMode(false);
                   setEmailMode(true);
                 }}
                 style={({ pressed }) => [
