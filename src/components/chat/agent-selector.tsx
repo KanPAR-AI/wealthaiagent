@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { Bot, ChevronDown, Sparkles, X } from "lucide-react";
+import { Bot, ChevronDown, Pin, Sparkles, X } from "lucide-react";
 import { getApiUrl } from "@/config/environment";
 import { useAuthStore } from "@/store/auth";
+import { useChatStore } from "@/store/chat";
 import { applyMysticTheme, MYSTIC_AGENT, revertMysticTheme } from "@/lib/mysticai";
 
 interface AgentOption {
@@ -27,6 +28,34 @@ export function AgentSelector({ value, onChange, disabled, locked }: AgentSelect
 
   const token = useAuthStore((s) => s.idToken);
 
+  // "Always use this agent": the user's own pin, kept on the server
+  // (users/{uid}.pinned_agent, mode "default") so it follows them to every
+  // new chat, browser and phone. The picker stays, so they can still switch.
+  const pinned = useChatStore((s) => s.pinnedAgent);
+  const setPinnedAgent = useChatStore((s) => s.setPinnedAgent);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState(false);
+
+  const savePin = async (agentId: string | null) => {
+    if (!token || pinBusy) return;
+    setPinBusy(true);
+    setPinError(false);
+    try {
+      const res = await fetch(getApiUrl("/users/me/pinned-agent"), {
+        method: agentId ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: agentId ? JSON.stringify({ agent_id: agentId, mode: "default" }) : undefined,
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      setPinnedAgent(data.pinnedAgent ?? null);
+    } catch {
+      setPinError(true);
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
   useEffect(() => {
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -46,6 +75,8 @@ export function AgentSelector({ value, onChange, disabled, locked }: AgentSelect
   }, []);
 
   const selected = agents.find((a) => a.id === value);
+  const pinnedId = pinned?.agent_id ?? null;
+  const pinnedName = agents.find((a) => a.id === pinnedId)?.name || pinnedId;
 
   if (agents.length === 0) return null;
 
@@ -82,7 +113,9 @@ export function AgentSelector({ value, onChange, disabled, locked }: AgentSelect
           ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:shadow-md"}
         `}
       >
-        {value ? (
+        {value && value === pinnedId ? (
+          <Pin size={12} className="text-violet-500 fill-violet-500" data-testid="agent-pill-pinned" />
+        ) : value ? (
           <Sparkles size={12} className="text-violet-500" />
         ) : (
           <Bot size={12} />
@@ -114,12 +147,13 @@ export function AgentSelector({ value, onChange, disabled, locked }: AgentSelect
         <div
           className={`
             absolute bottom-full mb-2 left-0 z-50
-            w-72 max-h-[320px] overflow-y-auto
+            w-72 overflow-hidden
             rounded-xl border border-border/50 bg-popover/95 backdrop-blur-xl
             shadow-2xl shadow-black/10
             animate-in fade-in slide-in-from-bottom-2 duration-200
           `}
         >
+          <div className="max-h-[280px] overflow-y-auto">
           {/* Auto option */}
           <button
             type="button"
@@ -225,8 +259,84 @@ export function AgentSelector({ value, onChange, disabled, locked }: AgentSelect
               {value === agent.id && (
                 <span className="h-1.5 w-1.5 rounded-full bg-violet-500 shrink-0" />
               )}
+              {token && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={pinnedId === agent.id}
+                  aria-label={
+                    pinnedId === agent.id
+                      ? `Stop always using ${agent.name}`
+                      : `Always use ${agent.name}`
+                  }
+                  title={
+                    pinnedId === agent.id
+                      ? "Every new chat starts with this agent. Click to stop."
+                      : "Always use this agent"
+                  }
+                  data-testid={`pin-agent-${agent.id}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (pinnedId === agent.id) {
+                      void savePin(null);
+                    } else {
+                      onChange(agent.id);
+                      if (agent.id === MYSTIC_AGENT) applyMysticTheme();
+                      else revertMysticTheme();
+                      void savePin(agent.id);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      (e.currentTarget as HTMLElement).click();
+                    }
+                  }}
+                  className={`p-1.5 rounded-md shrink-0 transition-colors ${
+                    pinBusy ? "opacity-50" : "hover:bg-violet-500/15"
+                  }`}
+                >
+                  <Pin
+                    size={12}
+                    className={
+                      pinnedId === agent.id
+                        ? "text-violet-500 fill-violet-500"
+                        : "text-muted-foreground"
+                    }
+                  />
+                </span>
+              )}
             </button>
           ))}
+          </div>
+          {token && (
+            <div
+              className="border-t border-border/50 px-3.5 py-2 text-[10px] text-muted-foreground flex items-center gap-2"
+              data-testid="agent-pin-footer"
+            >
+              <Pin size={10} className="shrink-0" />
+              {pinError ? (
+                <span className="text-red-500">Could not save that. Please try again.</span>
+              ) : pinnedId ? (
+                <>
+                  <span className="min-w-0 flex-1 truncate">
+                    Every new chat starts with {pinnedName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void savePin(null)}
+                    disabled={pinBusy}
+                    className="shrink-0 font-medium text-violet-600 dark:text-violet-300 hover:underline"
+                    data-testid="agent-unpin"
+                  >
+                    Stop
+                  </button>
+                </>
+              ) : (
+                <span>Tap the pin to always use an agent</span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
