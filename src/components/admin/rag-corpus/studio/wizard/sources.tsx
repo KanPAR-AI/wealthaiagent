@@ -86,10 +86,15 @@ export function SourcesStep({
   corpusId,
   instruction,
   onDone,
+  doneLabel,
 }: {
   corpusId: string;
   instruction?: string;
   onDone: () => void;
+  /** Set when this is shown on a corpus that already exists (the Sources
+   *  panel), not as a wizard step: the button closes the adder, so it is
+   *  never disabled — there is nothing to be stuck before. */
+  doneLabel?: string;
 }) {
   const [tab, setTab] = useState<string>("files");
   const [rows, setRows] = useState<Row[]>([]);
@@ -288,11 +293,11 @@ export function SourcesStep({
           variant="outline"
           className="w-full"
           onClick={onDone}
-          disabled={!done}
+          disabled={!doneLabel && !done}
           data-testid="sources-continue"
-          title={done ? "" : "Add and process at least one source first"}
+          title={doneLabel || done ? "" : "Add and process at least one source first"}
         >
-          Continue →
+          {doneLabel ?? "Continue →"}
         </Button>
 
         <p className="text-xs font-medium">

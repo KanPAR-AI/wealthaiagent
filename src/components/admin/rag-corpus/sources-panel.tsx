@@ -12,7 +12,7 @@
 // separate run of it.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AudioLines, Clock, Film, Loader2, Upload } from "lucide-react";
+import { AudioLines, Clock, Film, Link2, Loader2, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +24,7 @@ import {
   type SourceSummary,
 } from "@/services/corpus-video-service";
 import { StageBadge } from "./corpus-pipeline";
+import { SourcesStep } from "./studio/wizard/sources";
 
 function mmss(s?: number | null) {
   if (!s) return "";
@@ -51,6 +52,11 @@ export function SourcesPanel({
   // Adding a NEW asset, as opposed to re-transcribing one already here.
   const addInput = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
+  // The full adder — YouTube links, PDFs, several files at once. A corpus
+  // could take all of these while it was being created and only a single
+  // video afterwards, because this panel had its own one-file input and the
+  // wizard's step was never shown again.
+  const [adderOpen, setAdderOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -199,10 +205,37 @@ export function SourcesPanel({
                     : <Upload size={13} className="mr-1" />}
             {adding ? "Processing…" : "Add video"}
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="open-source-adder"
+            onClick={() => setAdderOpen((o) => !o)}
+          >
+            <Link2 size={13} className="mr-1" />
+            YouTube link, PDF or several files
+          </Button>
           <span className="text-[11px] text-muted-foreground">
             Footage already processed is reused, not transcribed again.
           </span>
         </div>
+
+        {adderOpen && (
+          <div
+            className="rounded-lg border border-border p-3"
+            data-testid="source-adder"
+          >
+            <SourcesStep
+              corpusId={corpusId}
+              instruction={instruction}
+              doneLabel="Done — show the sources"
+              onDone={() => {
+                setAdderOpen(false);
+                void load();
+                onChanged?.();
+              }}
+            />
+          </div>
+        )}
 
         {note && <p className="text-[11px] text-emerald-700 dark:text-emerald-400">{note}</p>}
         {error && <p className="text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
